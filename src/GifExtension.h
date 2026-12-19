@@ -7,7 +7,7 @@
 #include "LogicalObject.h"
 
 #define EXTENSION_NAME "gif"
-#define EXTENSION_VERSION 140
+#define EXTENSION_VERSION 150
 
 #define INITIALIZER_GIF_FILE_ID 0
 #define INITIALIZER_GIF_FILE_NAME "gif_file"
@@ -29,10 +29,10 @@ public:
     GifExtension();
     GifExtension(const GifExtension &) = delete;
     ~GifExtension();
-    GifExtension & operator=(const GifExtension &) = delete;
+    GifExtension &operator=(const GifExtension &) = delete;
     void refObject(LogicalObject *object);
     void unrefObject(LogicalObject *object);
-    LogicalObject * findObject(const std::string &name) const;
+    LogicalObject *findObject(const std::string &name) const;
 
 private:
     std::map<LogicalObject *, int> objectRefs;

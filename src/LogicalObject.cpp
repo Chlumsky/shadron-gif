@@ -3,7 +3,7 @@
 
 LogicalObject::LogicalObject(const std::string &name) : name(name) { }
 
-const std::string & LogicalObject::getName() const {
+const std::string &LogicalObject::getName() const {
     return name;
 }
 
@@ -19,8 +19,8 @@ bool LogicalObject::acceptsFiles() const {
     return false;
 }
 
-bool LogicalObject::loadFile(const char *filename) {
-    return false;
+LogicalObject::LoadResult LogicalObject::loadFile(const char *filename) {
+    return LoadResult::IO_ERROR;
 }
 
 void LogicalObject::unloadFile() { }
@@ -43,8 +43,8 @@ bool LogicalObject::pixelsReady() const {
     return false;
 }
 
-const void * LogicalObject::fetchPixels(float time, float deltaTime, bool realTime, int width, int height) {
-    return NULL;
+const void *LogicalObject::fetchPixels(float time, float deltaTime, bool realTime, int width, int height) {
+    return nullptr;
 }
 
 bool LogicalObject::startExport() {

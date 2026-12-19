@@ -1,6 +1,19 @@
 
 # Changelog
 
+## Version 1.5 (2026-12-19)
+
+- GIF loading now uses EasyGifReader
+- The repeat modifier now causes all GIF files to repeat indefinitely
+- Exported GIF files now have the loop extension at the beginning of the file, improving compatibility
+- Exported frames are now written progressively, reducing memory usage
+- Cancelled or failed exports no longer leave an incomplete file behind
+- Fixed infinite loop when loading GIF files with zero frame delays
+- Fixed seeking backwards in time and long time jumps in loaded GIF files
+- Fixed accumulating frame timing errors in exported GIF files and frame rates above 200 FPS
+- Project files updated to Visual Studio 2022
+- Updated to GIFLIB 6.1.3 and libimagequant 2.18.0
+
 ## Version 1.4 (2021-10-03)
 
 - Fixed issues with transparency in exported GIF files

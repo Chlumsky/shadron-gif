@@ -26,7 +26,7 @@ static const unsigned char bayerMatrix[256] = {
 
 static void imageAlphaDissolve(liq_color row[], int y, int width, void *input) {
     static_assert(sizeof(liq_color) == 4, "liq_color structure must be 4 bytes long to match the bitmap pixels");
-    const unsigned char *pixels = reinterpret_cast<const unsigned char *>(input)+4*width*y;
+    const unsigned char *pixels = static_cast<const unsigned char *>(input)+4*width*y;
     memcpy(row, pixels, 4*width);
     const unsigned char *a = pixels+3;
     for (int x = 0; x < width; ++x) {
@@ -41,18 +41,18 @@ static void imageAlphaDissolve(liq_color row[], int y, int width, void *input) {
 }
 
 static bool imageHasAlpha(const void *input, int area) {
-    const unsigned char *a = reinterpret_cast<const unsigned char *>(input)+3;
-    const unsigned char *end = reinterpret_cast<const unsigned char *>(input)+4*area;
+    const unsigned char *a = static_cast<const unsigned char *>(input)+3;
+    const unsigned char *end = static_cast<const unsigned char *>(input)+4*area;
     for (; a < end; a += 4)
         if (*a != 0xff)
             return true;
     return false;
 }
 
-void quantize(unsigned char *output, void *palette, const void *input, int width, int height, int &colors, bool binaryAlpha) {
+bool quantize(unsigned char *output, void *palette, const void *input, int width, int height, int &colors, bool binaryAlpha) {
     liq_attr *attr = liq_attr_create();
     liq_set_max_colors(attr, colors);
-    liq_image *image = NULL;
+    liq_image *image = nullptr;
     if (binaryAlpha) {
         image = liq_image_create_custom(attr, imageAlphaDissolve, const_cast<void *>(input), width, height, 0);
         if (imageHasAlpha(input, width*height)) {
@@ -61,15 +61,19 @@ void quantize(unsigned char *output, void *palette, const void *input, int width
         }
     } else
         image = liq_image_create_rgba(attr, input, width, height, 0);
-    liq_result *res = NULL;
-    if (liq_image_quantize(image, attr, &res) == LIQ_OK) {
+    liq_result *res = nullptr;
+    bool success = false;
+    if (image && liq_image_quantize(image, attr, &res) == LIQ_OK) {
         liq_set_dithering_level(res, 1.f);
-        liq_write_remapped_image(res, image, output, width*height);
-        const liq_palette *pal = liq_get_palette(res);
-        colors = pal->count;
-        memcpy(palette, pal->entries, 4*colors);
+        if (liq_write_remapped_image(res, image, output, width*height) == LIQ_OK) {
+            const liq_palette *pal = liq_get_palette(res);
+            colors = pal->count;
+            memcpy(palette, pal->entries, 4*colors);
+            success = true;
+        }
     }
     liq_result_destroy(res);
     liq_image_destroy(image);
     liq_attr_destroy(attr);
+    return success;
 }

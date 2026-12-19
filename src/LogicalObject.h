@@ -11,19 +11,25 @@
 class LogicalObject {
 
 public:
+    enum class LoadResult {
+        OK,
+        IO_ERROR,
+        FORMAT_ERROR
+    };
+
     virtual ~LogicalObject() { }
-    const std::string & getName() const;
+    const std::string &getName() const;
     virtual bool prepare(int &width, int &height, bool hardReset, bool repeat);
     virtual bool getSize(int &width, int &height) const;
     virtual bool acceptsFiles() const;
-    virtual bool loadFile(const char *filename);
+    virtual LoadResult loadFile(const char *filename);
     virtual void unloadFile();
     virtual bool restart();
     virtual int setExpressionValue(int exprId, int type, const void *value);
     virtual int offerSource(void *&pixelBuffer, int sourceId, int width, int height);
     virtual void setSourcePixels(int sourceId, const void *pixels, int width, int height);
     virtual bool pixelsReady() const;
-    virtual const void * fetchPixels(float time, float deltaTime, bool realTime, int width, int height);
+    virtual const void *fetchPixels(float time, float deltaTime, bool realTime, int width, int height);
     virtual bool startExport();
     virtual void finishExport();
     virtual int getExportStepCount() const;

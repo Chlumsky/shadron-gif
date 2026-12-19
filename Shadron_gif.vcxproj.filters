@@ -65,6 +65,9 @@
     <ClInclude Include="src\open-utf8.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="EasyGifReader\EasyGifReader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="Shadron_gif.rc">

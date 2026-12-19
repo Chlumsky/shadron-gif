@@ -31,11 +31,11 @@ void GifExtension::unrefObject(LogicalObject *object) {
     }
 }
 
-LogicalObject * GifExtension::findObject(const std::string &name) const {
+LogicalObject *GifExtension::findObject(const std::string &name) const {
     if (!name.empty()) {
         std::map<std::string, LogicalObject *>::const_iterator entry = objectLookup.find(name);
         if (entry != objectLookup.end())
             return entry->second;
     }
-    return NULL;
+    return nullptr;
 }

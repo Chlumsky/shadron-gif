@@ -1,80 +1,37 @@
 
 #include "GifInputObject.h"
 
-#include <cstdlib>
-#include <cstring>
-#include <cstdint>
+#include <cmath>
 #include <algorithm>
-#include <gif_lib.h>
-#include "open-utf8.h"
 
-struct FrameBounds {
-    int x0, y0, x1, y1;
-};
+#define EASY_GIF_READER_IMPLEMENTATION
+#define EASY_GIF_READER_BOTTOM_TO_TOP_ROWS // Shadron expects bitmap rows in bottom-to-top order
+#include <EasyGifReader/EasyGifReader.h>
 
-struct GifInputData {
-    GifFileType *gif;
-    uint32_t *frame;
-    uint32_t *prevFrame;
-    int fw, fh;
-    int curFrame;
-    int curFrameDuration;
-    int curFrameEndTime;
-    int curFrameDisposalMode;
-    FrameBounds curFrameBounds;
-};
+GifInputObject::GifInputObject(const std::string &name, const std::string &filename) : LogicalObject(name), curFrameIndex(-1), frameFresh(false), prepared(false), forceRepeat(false), initialFilename(filename), realTimePosition(0) { }
 
-static void clearArea(uint32_t *frame, int fw, int fh, const FrameBounds &frameBounds) {
-    for (int y = frameBounds.y0; y < frameBounds.y1; ++y)
-        memset(frame+fw*(fh-y-1)+frameBounds.x0, 0, sizeof(uint32_t)*(frameBounds.x1-frameBounds.x0));
-}
+GifInputObject::~GifInputObject() { }
 
-static void copyArea(uint32_t *dstFrame, const uint32_t *srcFrame, int fw, int fh, const FrameBounds &frameBounds) {
-    for (int y = frameBounds.y0; y < frameBounds.y1; ++y)
-        memcpy(dstFrame+fw*(fh-y-1)+frameBounds.x0, srcFrame+fw*(fh-y-1)+frameBounds.x0, sizeof(uint32_t)*(frameBounds.x1-frameBounds.x0));
-}
-
-GifInputObject::GifInputObject(const std::string &name, const std::string &filename) : LogicalObject(name), data(new GifInputData), initialFilename(filename) {
-    prepared = false;
-    repeat = false;
-    data->gif = NULL;
-    data->frame = NULL;
-    data->prevFrame = NULL;
-    data->fw = 0;
-    data->fh = 0;
-    data->curFrame = -1;
-    data->curFrameDuration = 0;
-    data->curFrameEndTime = 0;
-    data->curFrameDisposalMode = DISPOSAL_UNSPECIFIED;
-    data->curFrameBounds = FrameBounds();
-    frameRemainingTime = 0;
-}
-
-GifInputObject::~GifInputObject() {
-    unloadFile();
-    delete data;
-}
-
-GifInputObject * GifInputObject::reconfigure(const std::string &filename) {
+GifInputObject *GifInputObject::reconfigure(const std::string &filename) {
+    // A changed filename only takes effect on hard reset, so that a file loaded by the user is not replaced
     initialFilename = filename;
     return this;
 }
 
 bool GifInputObject::prepare(int &width, int &height, bool hardReset, bool repeat) {
-    this->repeat = repeat;
+    forceRepeat = repeat;
     if (!prepared || hardReset) {
-        if (!initialFilename.empty())
-            loadFile(initialFilename.c_str());
-        else
+        if (initialFilename.empty() || loadFile(initialFilename.c_str()) != LoadResult::OK)
             unloadFile();
     }
-    return prepared = getSize(width, height);
+    prepared = true;
+    return getSize(width, height);
 }
 
 bool GifInputObject::getSize(int &width, int &height) const {
-    if (data->gif) {
-        width = data->fw;
-        height = data->fh;
+    if (!frameEndTimes.empty()) {
+        width = gif.width();
+        height = gif.height();
     } else {
         width = 0;
         height = 0;
@@ -86,159 +43,131 @@ bool GifInputObject::acceptsFiles() const {
     return true;
 }
 
-bool GifInputObject::loadFile(const char *filename) {
+GifInputObject::LoadResult GifInputObject::loadFile(const char *filename) {
     if (!filename) {
         if (initialFilename.empty())
-            return false;
+            return LoadResult::IO_ERROR;
         filename = initialFilename.c_str();
     }
-    int fd = openUtf8(filename, O_RDONLY);
-    if (fd != -1) {
-        GifFileType *gif = DGifOpenFileHandle(fd, NULL);
-        if (gif) {
-            if (DGifSlurp(gif) == GIF_OK) {
-                unloadFile();
-                data->gif = gif;
-                data->fw = gif->SWidth;
-                data->fh = gif->SHeight;
-                data->frame = new uint32_t[data->fw*data->fh];
-                return true;
+    try {
+        EasyGifReader newGif = EasyGifReader::openFile(filename);
+        if (newGif.width() <= 0 || newGif.height() <= 0 || newGif.frameCount() <= 0)
+            return LoadResult::FORMAT_ERROR;
+        // Decode all frames once to determine their timing and to validate them
+        EasyGifReader::FrameIterator newFrame;
+        std::vector<int> newFrameEndTimes;
+        newFrameEndTimes.reserve(newGif.frameCount());
+        int endTime = 0;
+        try {
+            EasyGifReader::FrameIterator end = newGif.end();
+            for (newFrame = newGif.begin(); newFrame != end; ++newFrame) {
+                endTime += newFrame->duration().centiseconds;
+                newFrameEndTimes.push_back(endTime);
             }
-            DGifCloseFile(gif, NULL);
+        } catch (EasyGifReader::Error) {
+            // If a frame is defective, only the frames preceding it are kept
+            if (newFrameEndTimes.empty())
+                throw;
         }
+        gif = std::move(newGif);
+        frame = std::move(newFrame);
+        frameEndTimes = std::move(newFrameEndTimes);
+        curFrameIndex = -1;
+        frameFresh = false;
+        realTimePosition = 0;
+        return LoadResult::OK;
+    } catch (EasyGifReader::Error error) {
+        switch (error) {
+            case EasyGifReader::Error::OPEN_FAILED:
+            case EasyGifReader::Error::READ_FAILED:
+            case EasyGifReader::Error::INVALID_FILENAME:
+            case EasyGifReader::Error::CLOSE_FAILED:
+            case EasyGifReader::Error::NOT_READABLE:
+            case EasyGifReader::Error::OUT_OF_MEMORY:
+                return LoadResult::IO_ERROR;
+            default:
+                return LoadResult::FORMAT_ERROR;
+        }
+    } catch (...) {
+        return LoadResult::IO_ERROR;
     }
-    return false;
 }
 
 void GifInputObject::unloadFile() {
-    if (data->frame) {
-        delete [] data->frame;
-        data->frame = NULL;
-    }
-    if (data->prevFrame) {
-        delete [] data->prevFrame;
-        data->prevFrame = NULL;
-    }
-    data->fw = 0;
-    data->fh = 0;
-    data->curFrame = -1;
-    data->curFrameDuration = 0;
-    data->curFrameEndTime = 0;
-    data->curFrameDisposalMode = DISPOSAL_UNSPECIFIED;
-    data->curFrameBounds = FrameBounds();
-    frameRemainingTime = 0;
-    if (data->gif) {
-        DGifCloseFile(data->gif, NULL);
-        data->gif = NULL;
-    }
+    frame = EasyGifReader::FrameIterator();
+    gif = EasyGifReader();
+    frameEndTimes.clear();
+    curFrameIndex = -1;
+    frameFresh = false;
+    realTimePosition = 0;
 }
 
 bool GifInputObject::restart() {
-    if (data->gif && data->curFrame >= 0) {
-        rewind();
-        return true;
-    }
-    return false;
-}
-
-bool GifInputObject::pixelsReady() const {
-    return data->gif != NULL;
-}
-
-void GifInputObject::rewind() {
-    data->curFrame = -1;
-    data->curFrameDuration = 0;
-    data->curFrameEndTime = 0;
-    frameRemainingTime = 0;
-}
-
-bool GifInputObject::nextFrame() {
-    int frameNo = data->curFrame = (data->curFrame+1)%data->gif->ImageCount;
-    GraphicsControlBlock gcb;
-    gcb.DisposalMode = DISPOSAL_UNSPECIFIED;
-    gcb.UserInputFlag = 0;
-    gcb.DelayTime = 4;
-    gcb.TransparentColor = NO_TRANSPARENT_COLOR;
-    DGifSavedExtensionToGCB(data->gif, frameNo, &gcb);
-    data->curFrameDuration = gcb.DelayTime;
-    data->curFrameEndTime += gcb.DelayTime;
-    const ColorMapObject *colorMap = data->gif->SavedImages[frameNo].ImageDesc.ColorMap;
-    if (!colorMap)
-        colorMap = data->gif->SColorMap;
-    const GifImageDesc &imageDesc = data->gif->SavedImages[frameNo].ImageDesc;
-    const GifByteType *raster = data->gif->SavedImages[frameNo].RasterBits;
-    if (!colorMap || (!raster && imageDesc.Width > 0 && imageDesc.Height > 0))
+    if (frameEndTimes.empty())
         return false;
-    FrameBounds frameBounds = {
-        std::max(imageDesc.Left, 0),
-        std::max(imageDesc.Top, 0),
-        std::min(imageDesc.Left+imageDesc.Width, data->fw),
-        std::min(imageDesc.Top+imageDesc.Height, data->fh)
-    };
-    if (gcb.TransparentColor >= 0 || frameBounds.x0 > 0 || frameBounds.x1 < data->fw || frameBounds.y0 > 0 || frameBounds.y1 < data->fh || gcb.DisposalMode == DISPOSE_PREVIOUS) {
-        if (frameNo == 0)
-            memset(data->frame, 0, sizeof(uint32_t)*data->fw*data->fh);
-        else switch (data->curFrameDisposalMode) {
-            case DISPOSE_PREVIOUS:
-                if (data->prevFrame) {
-                    copyArea(data->frame, data->prevFrame, data->fw, data->fh, data->curFrameBounds);
-                    break;
-                }
-            case DISPOSE_BACKGROUND:
-                clearArea(data->frame, data->fw, data->fh, data->curFrameBounds);
-                break;
-        }
-    }
-    data->curFrameDisposalMode = gcb.DisposalMode;
-    data->curFrameBounds = frameBounds;
-    if (data->curFrameDisposalMode == DISPOSE_PREVIOUS) {
-        if (frameNo > 0) {
-            if (!data->prevFrame)
-                data->prevFrame = new uint32_t[data->fw*data->fh];
-            copyArea(data->prevFrame, data->frame, data->fw, data->fh, data->curFrameBounds);
-        } else
-            data->curFrameDisposalMode = DISPOSE_BACKGROUND;
-    }
-    for (int y = frameBounds.y0; y < frameBounds.y1; ++y) {
-        uint32_t *dst = data->frame+data->fw*(data->fh-y-1)+frameBounds.x0;
-        const GifByteType *src = raster+imageDesc.Width*(y-imageDesc.Top)+(frameBounds.x0-imageDesc.Left);
-        for (int x = frameBounds.x0; x < frameBounds.x1; ++x) {
-            int index = int(*src++);
-            index *= (unsigned) index < (unsigned) colorMap->ColorCount;
-            GifColorType c = colorMap->Colors[index];
-            if (index != gcb.TransparentColor)
-                *dst = 0xff000000|uint32_t(c.Red)|uint32_t(c.Green)<<8|uint32_t(c.Blue)<<16;
-            ++dst;
-        }
-    }
+    realTimePosition = 0;
+    // Forces the first frame to be decoded and returned again
+    curFrameIndex = -1;
     return true;
 }
 
-bool GifInputObject::isFrameCurrent(float time, bool realTime) {
-    if (data->curFrame < 0)
-        return false;
-    if (realTime)
-        return frameRemainingTime > 0.0;
-    else
-        return 0.01*data->curFrameEndTime > (double) time;
+bool GifInputObject::pixelsReady() const {
+    return !frameEndTimes.empty();
 }
 
-const void * GifInputObject::fetchPixels(float time, float deltaTime, bool realTime, int width, int height) {
-    if (width != data->fw || height != data->fh || !data->gif)
-        return NULL;
-
-    if (data->gif && width == data->fw && height == data->fh) {
-        if (time == 0.f)
-            rewind();
-        frameRemainingTime -= (double) deltaTime;
-        if (isFrameCurrent(time, realTime))
-            return NULL;
-        do {
-            if (!nextFrame())
-                return NULL;
-            frameRemainingTime += 0.01*data->curFrameDuration;
-        } while (!isFrameCurrent(time, realTime));
-        return data->frame;
+int GifInputObject::frameAt(double time) const {
+    if (!(time > 0))
+        return 0;
+    int totalDuration = frameEndTimes.back();
+    if (time >= totalDuration) {
+        // If Shadron's repeat modifier is enabled, the animation repeats infinitely,
+        // otherwise, it is played as many times as specified by the GIF file (0 = infinitely)
+        int playCount = forceRepeat ? 0 : gif.repeatCount();
+        if (playCount > 0 && time >= (double) playCount*totalDuration)
+            return (int) frameEndTimes.size()-1;
+        time = fmod(time, (double) totalDuration);
     }
-    return NULL;
+    int frameIndex = int(std::upper_bound(frameEndTimes.begin(), frameEndTimes.end(), time)-frameEndTimes.begin());
+    return std::min(frameIndex, (int) frameEndTimes.size()-1);
+}
+
+void GifInputObject::seekFrame(int frameIndex) {
+    if (frameIndex == curFrameIndex)
+        return;
+    // Frames can only be decoded sequentially
+    if (curFrameIndex < 0 || frameIndex < curFrameIndex) {
+        curFrameIndex = -1;
+        frame.rewind();
+        curFrameIndex = 0;
+    }
+    while (curFrameIndex < frameIndex) {
+        ++frame;
+        ++curFrameIndex;
+    }
+    frameFresh = true;
+}
+
+const void *GifInputObject::fetchPixels(float time, float deltaTime, bool realTime, int width, int height) {
+    if (frameEndTimes.empty() || width != gif.width() || height != gif.height())
+        return nullptr;
+    double position = (double) time;
+    if (realTime) {
+        // In real-time mode, the animation advances by deltaTime
+        if (time == 0.f)
+            realTimePosition = 0;
+        else
+            realTimePosition += (double) deltaTime;
+        position = realTimePosition;
+    }
+    try {
+        seekFrame(frameAt(100.*position));
+    } catch (EasyGifReader::Error) {
+        curFrameIndex = -1;
+        return nullptr;
+    }
+    if (frameFresh) {
+        frameFresh = false;
+        return frame->pixels();
+    }
+    return nullptr;
 }

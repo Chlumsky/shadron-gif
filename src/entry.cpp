@@ -29,7 +29,7 @@ struct ParseData {
 template <class T, typename... A>
 static void reconfigure(LogicalObject *&obj, A... args) {
     T *subObj = dynamic_cast<T *>(obj);
-    obj = subObj ? subObj->reconfigure(args...) : NULL;
+    obj = subObj ? subObj->reconfigure(args...) : nullptr;
 }
 
 extern "C" {
@@ -48,7 +48,7 @@ int SHADRON_API_FN shadron_register_extension(int *magicNumber, int *flags, char
 }
 
 int SHADRON_API_FN shadron_unregister_extension(void *context) {
-    GifExtension *ext = reinterpret_cast<GifExtension *>(context);
+    GifExtension *ext = static_cast<GifExtension *>(context);
     delete ext;
     return SHADRON_RESULT_OK;
 }
@@ -107,14 +107,14 @@ int SHADRON_API_FN shadron_parse_initializer(void *context, int objectType, int 
 }
 
 int SHADRON_API_FN shadron_parse_initializer_argument(void *context, void *parseContext, int argNo, int argumentType, const void *argumentData, int *nextArgumentTypes) {
-    ParseData *pd = reinterpret_cast<ParseData *>(parseContext);
+    ParseData *pd = static_cast<ParseData *>(parseContext);
     switch (pd->initializer) {
         case INITIALIZER_GIF_FILE_ID:
             switch (pd->curArg) {
                 case 0: // Input filename
                     if (argumentType != SHADRON_ARG_FILENAME)
                         return SHADRON_RESULT_UNEXPECTED_ERROR;
-                    pd->filename = reinterpret_cast<const char *>(argumentData);
+                    pd->filename = static_cast<const char *>(argumentData);
                     *nextArgumentTypes = SHADRON_ARG_NONE;
                     break;
                 default:
@@ -127,19 +127,19 @@ int SHADRON_API_FN shadron_parse_initializer_argument(void *context, void *parse
                 case 0: // Source animation name
                     if (argumentType != SHADRON_ARG_SOURCE_OBJ)
                         return SHADRON_RESULT_UNEXPECTED_ERROR;
-                    if (reinterpret_cast<const int *>(argumentData)[1] == SHADRON_FLAG_IMAGE)
+                    if (static_cast<const int *>(argumentData)[1] == SHADRON_FLAG_IMAGE)
                         pd->animated = false;
-                    else if (reinterpret_cast<const int *>(argumentData)[1] == SHADRON_FLAG_ANIMATION)
+                    else if (static_cast<const int *>(argumentData)[1] == SHADRON_FLAG_ANIMATION)
                         pd->animated = true;
                     else
                         return SHADRON_RESULT_PARSE_ERROR;
-                    pd->sourceId = reinterpret_cast<const int *>(argumentData)[0];
+                    pd->sourceId = static_cast<const int *>(argumentData)[0];
                     *nextArgumentTypes = SHADRON_ARG_FILENAME;
                     break;
                 case 1: // Output filename
                     if (argumentType != SHADRON_ARG_FILENAME)
                         return SHADRON_RESULT_UNEXPECTED_ERROR;
-                    pd->filename = reinterpret_cast<const char *>(argumentData);
+                    pd->filename = static_cast<const char *>(argumentData);
                     pd->exprFramerate = -1;
                     pd->exprDuration = -1;
                     pd->exprRepeat = -1;
@@ -147,9 +147,9 @@ int SHADRON_API_FN shadron_parse_initializer_argument(void *context, void *parse
                     break;
                 case 2: // Animation framerate
                     if (argumentType == SHADRON_ARG_EXPR_FLOAT)
-                        pd->exprFramerate = *reinterpret_cast<const int *>(argumentData);
+                        pd->exprFramerate = *static_cast<const int *>(argumentData);
                     else if (argumentType == SHADRON_ARG_FLOAT) {
-                        pd->framerate = *reinterpret_cast<const float *>(argumentData);
+                        pd->framerate = *static_cast<const float *>(argumentData);
                         if (pd->framerate <= 0.f)
                             return SHADRON_RESULT_PARSE_ERROR;
                     } else
@@ -158,9 +158,9 @@ int SHADRON_API_FN shadron_parse_initializer_argument(void *context, void *parse
                     break;
                 case 3: // Animation duration
                     if (argumentType == SHADRON_ARG_EXPR_FLOAT)
-                        pd->exprDuration = *reinterpret_cast<const int *>(argumentData);
+                        pd->exprDuration = *static_cast<const int *>(argumentData);
                     else if (argumentType == SHADRON_ARG_FLOAT) {
-                        pd->duration = *reinterpret_cast<const float *>(argumentData);
+                        pd->duration = *static_cast<const float *>(argumentData);
                         if (pd->duration <= 0.f)
                             return SHADRON_RESULT_PARSE_ERROR;
                     } else
@@ -170,9 +170,9 @@ int SHADRON_API_FN shadron_parse_initializer_argument(void *context, void *parse
                     break;
                 case 4: // Repeat (true / false)
                     if (argumentType == SHADRON_ARG_EXPR_BOOL)
-                        pd->exprRepeat = *reinterpret_cast<const int *>(argumentData);
+                        pd->exprRepeat = *static_cast<const int *>(argumentData);
                     else if (argumentType == SHADRON_ARG_BOOL)
-                        pd->repeat = *reinterpret_cast<const int *>(argumentData) != 0;
+                        pd->repeat = *static_cast<const int *>(argumentData) != 0;
                     else
                         return SHADRON_RESULT_UNEXPECTED_ERROR;
                     *nextArgumentTypes = SHADRON_ARG_NONE;
@@ -186,13 +186,13 @@ int SHADRON_API_FN shadron_parse_initializer_argument(void *context, void *parse
                 case 0: // Source image / animation name
                     if (argumentType != SHADRON_ARG_SOURCE_OBJ)
                         return SHADRON_RESULT_UNEXPECTED_ERROR;
-                    pd->sourceId = reinterpret_cast<const int *>(argumentData)[0];
+                    pd->sourceId = static_cast<const int *>(argumentData)[0];
                     *nextArgumentTypes = SHADRON_ARG_EXPR_INT;
                     break;
                 case 1: // Color count
                     if (argumentType != SHADRON_ARG_EXPR_INT)
                         return SHADRON_RESULT_UNEXPECTED_ERROR;
-                    pd->exprColorCount = *reinterpret_cast<const int *>(argumentData);
+                    pd->exprColorCount = *static_cast<const int *>(argumentData);
                     *nextArgumentTypes = SHADRON_ARG_NONE;
                     break;
                 default:
@@ -207,8 +207,8 @@ int SHADRON_API_FN shadron_parse_initializer_argument(void *context, void *parse
 }
 
 int SHADRON_API_FN shadron_parse_initializer_finish(void *context, void *parseContext, int result, int objectType, const char *objectName, int nameLength, void **object) {
-    GifExtension *ext = reinterpret_cast<GifExtension *>(context);
-    ParseData *pd = reinterpret_cast<ParseData *>(parseContext);
+    GifExtension *ext = static_cast<GifExtension *>(context);
+    ParseData *pd = static_cast<ParseData *>(parseContext);
     int newResult = SHADRON_RESULT_OK;
     if (result == SHADRON_RESULT_OK) {
         std::string name(objectName);
@@ -225,7 +225,7 @@ int SHADRON_API_FN shadron_parse_initializer_finish(void *context, void *parseCo
                     reconfigure<QuantizeObject>(obj, pd->sourceId, pd->exprColorCount);
                     break;
                 default:
-                    obj = NULL;
+                    obj = nullptr;
             }
         }
         if (!obj) {
@@ -251,7 +251,7 @@ int SHADRON_API_FN shadron_parse_initializer_finish(void *context, void *parseCo
 }
 
 int SHADRON_API_FN shadron_parse_error_length(void *context, void *parseContext, int *length, int encoding) {
-    ParseData *pd = reinterpret_cast<ParseData *>(parseContext);
+    ParseData *pd = static_cast<ParseData *>(parseContext);
     switch (pd->initializer) {
         case INITIALIZER_GIF_EXPORT_ID:
             switch (pd->curArg) {
@@ -285,8 +285,8 @@ int SHADRON_API_FN shadron_parse_error_length(void *context, void *parseContext,
 }
 
 int SHADRON_API_FN shadron_parse_error_string(void *context, void *parseContext, void *buffer, int *length, int bufferEncoding) {
-    ParseData *pd = reinterpret_cast<ParseData *>(parseContext);
-    const char *errorString = NULL;
+    ParseData *pd = static_cast<ParseData *>(parseContext);
+    const char *errorString = nullptr;
     int errorStrLen = 0;
     switch (pd->initializer) {
         case INITIALIZER_GIF_EXPORT_ID:
@@ -330,7 +330,7 @@ int SHADRON_API_FN shadron_parse_error_string(void *context, void *parseContext,
 }
 
 int SHADRON_API_FN shadron_object_prepare(void *context, void *object, int *flags, int *width, int *height, int *format) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     if (!obj->prepare(*width, *height, (*flags&SHADRON_FLAG_HARD_RESET) != 0, (*flags&SHADRON_FLAG_REPEAT) != 0))
         return SHADRON_RESULT_UNEXPECTED_ERROR;
     *flags &= SHADRON_FLAG_REPEAT;
@@ -341,7 +341,7 @@ int SHADRON_API_FN shadron_object_prepare(void *context, void *object, int *flag
 }
 
 int SHADRON_API_FN shadron_object_size(void *context, void *object, int *width, int *height, int *format) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     if (!obj->getSize(*width, *height))
         return SHADRON_RESULT_UNEXPECTED_ERROR;
     *format = SHADRON_FORMAT_RGBA_BYTE;
@@ -349,20 +349,29 @@ int SHADRON_API_FN shadron_object_size(void *context, void *object, int *width, 
 }
 
 int SHADRON_API_FN shadron_object_load_file(void *context, void *object, const void *path, int pathLength, int pathEncoding) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
-    if (!obj->loadFile(reinterpret_cast<const char *>(path)))
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
+    if (!path || pathLength <= 0 || pathEncoding != SHADRON_FLAG_CHARSET_UTF8)
         return SHADRON_RESULT_FILE_IO_ERROR;
-    return SHADRON_RESULT_OK_RESIZE;
+    std::string filename(static_cast<const char *>(path), pathLength);
+    switch (obj->loadFile(filename.c_str())) {
+        case LogicalObject::LoadResult::OK:
+            return SHADRON_RESULT_OK_RESIZE;
+        case LogicalObject::LoadResult::IO_ERROR:
+            return SHADRON_RESULT_FILE_IO_ERROR;
+        case LogicalObject::LoadResult::FORMAT_ERROR:
+            return SHADRON_RESULT_FILE_FORMAT_ERROR;
+    }
+    return SHADRON_RESULT_UNEXPECTED_ERROR;
 }
 
 int SHADRON_API_FN shadron_object_unload_file(void *context, void *object) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     obj->unloadFile();
     return SHADRON_RESULT_OK;
 }
 
 int SHADRON_API_FN shadron_object_set_expression_value(void *context, void *object, int exprIndex, int valueType, const void *value) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     int type = -1;
     switch (valueType) {
         case SHADRON_ARG_INT:
@@ -385,7 +394,7 @@ int SHADRON_API_FN shadron_object_set_expression_value(void *context, void *obje
 }
 
 int SHADRON_API_FN shadron_object_offer_source_pixels(void *context, void *object, int sourceIndex, int sourceType, int width, int height, int *format, void **pixelBuffer, void **pixelsContext) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     int result = obj->offerSource(*pixelBuffer, sourceIndex, width, height);
     if (result) {
         *format = SHADRON_FORMAT_RGBA_BYTE;
@@ -397,7 +406,7 @@ int SHADRON_API_FN shadron_object_offer_source_pixels(void *context, void *objec
 }
 
 int SHADRON_API_FN shadron_object_post_source_pixels(void *context, void *object, void *pixelsContext, int sourceIndex, int plane, int width, int height, int format, const void *pixels) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     if (format != SHADRON_FORMAT_RGBA_BYTE)
         return SHADRON_RESULT_UNEXPECTED_ERROR;
     obj->setSourcePixels(sourceIndex, pixels, width, height);
@@ -405,7 +414,7 @@ int SHADRON_API_FN shadron_object_post_source_pixels(void *context, void *object
 }
 
 int SHADRON_API_FN shadron_object_user_command(void *context, void *object, int command) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     switch (command) {
         case SHADRON_COMMAND_RESTART:
             if (obj->restart())
@@ -416,14 +425,14 @@ int SHADRON_API_FN shadron_object_user_command(void *context, void *object, int 
 }
 
 int SHADRON_API_FN shadron_object_destroy(void *context, void *object) {
-    GifExtension *ext = reinterpret_cast<GifExtension *>(context);
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    GifExtension *ext = static_cast<GifExtension *>(context);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     ext->unrefObject(obj);
     return SHADRON_RESULT_OK;
 }
 
 int SHADRON_API_FN shadron_object_fetch_pixels(void *context, void *object, float time, float deltaTime, int realTime, int plane, int width, int height, int format, const void **pixels, void **pixelsContext) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     if (!obj->pixelsReady())
         return SHADRON_RESULT_NO_DATA;
     if (!(*pixels = obj->fetchPixels(time, deltaTime, realTime != 0, width, height)))
@@ -436,7 +445,7 @@ int SHADRON_API_FN shadron_object_release_pixels(void *context, void *object, vo
 }
 
 int SHADRON_API_FN shadron_object_start_export(void *context, void *object, int *stepCount, void **exportData) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     if (!obj->startExport())
         return SHADRON_RESULT_NO_DATA;
     *stepCount = obj->getExportStepCount();
@@ -444,17 +453,15 @@ int SHADRON_API_FN shadron_object_start_export(void *context, void *object, int 
 }
 
 int SHADRON_API_FN shadron_export_prepare_step(void *context, void *object, void *exportData, int step, float *time, float *deltaTime, int *outputFilenameLength, int filenameEncoding) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
-    const std::string *outputFilename = NULL;
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     if (!obj->prepareExportStep(step, *time, *deltaTime))
         return SHADRON_RESULT_NO_MORE_ITEMS;
-    if (step == 0)
-        *outputFilenameLength = (int) obj->getExportFilename().size();
+    *outputFilenameLength = step == 0 ? (int) obj->getExportFilename().size() : 0;
     return SHADRON_RESULT_OK;
 }
 
 int SHADRON_API_FN shadron_export_output_filename(void *context, void *object, void *exportData, int step, void *buffer, int *length, int encoding) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     std::string filename = obj->getExportFilename();
     if (encoding != SHADRON_FLAG_CHARSET_UTF8 || *length < (int) filename.size())
         return SHADRON_RESULT_UNEXPECTED_ERROR;
@@ -466,14 +473,14 @@ int SHADRON_API_FN shadron_export_output_filename(void *context, void *object, v
 }
 
 int SHADRON_API_FN shadron_export_step(void *context, void *object, void *exportData, int step, float time, float deltaTime) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     if (!obj->exportStep(step))
         return SHADRON_RESULT_FILE_IO_ERROR;
     return SHADRON_RESULT_OK;
 }
 
 int SHADRON_API_FN shadron_export_finish(void *context, void *object, void *exportData, int result) {
-    LogicalObject *obj = reinterpret_cast<LogicalObject *>(object);
+    LogicalObject *obj = static_cast<LogicalObject *>(object);
     obj->finishExport();
     return SHADRON_RESULT_OK;
 }

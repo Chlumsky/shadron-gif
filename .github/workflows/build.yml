@@ -1,0 +1,115 @@
+name: Build
+
+on:
+  push:
+    branches: [ master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.platform }}
+    # Visual Studio 2022 with the v143 toolset the project targets
+    runs-on: windows-2022
+    strategy:
+      matrix:
+        include:
+          - platform: x64
+            output: x64\Release\shadron-gif.dll
+          - platform: x86
+            output: Release\shadron-gif.dll
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: microsoft/setup-msbuild@v3
+      - name: Build
+        run: msbuild Shadron_gif.sln -m -nologo -p:Configuration=Release -p:Platform=${{ matrix.platform }}
+      - name: Check
+        shell: pwsh
+        run: |
+          $info = (Get-Item "${{ matrix.output }}").VersionInfo
+          Write-Output "$($info.FileName): version $($info.FileVersion)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shadron-gif-windows-${{ matrix.platform }}
+          path: ${{ matrix.output }}
+          if-no-files-found: error
+
+  macos:
+    name: macOS universal
+    # A universal dylib for Intel (used by the current Intel-only Shadron, natively or under Rosetta) and Apple Silicon.
+    # The arm64 part automatically gets a minimum of macOS 11.0, the first version on Apple Silicon.
+    runs-on: macos-latest
+    env:
+      ARCHFLAGS: -arch x86_64 -arch arm64 -mmacosx-version-min=10.13
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Build libraries
+        run: sh lib/build-libs.sh build/libs
+      - name: Build
+        # Links GIFLIB and libimagequant statically, so that the dylib doesn't depend on libraries installed on the user's Mac
+        run: make static ARCHFLAGS="$ARCHFLAGS" INCLUDES="-I. -Iinclude" LIBDIR=build/libs
+      - name: Check
+        run: |
+          echo "Architectures: $(lipo -archs shadron-gif.dylib)"
+          vtool -show-build shadron-gif.dylib
+          for arch in $(echo "$ARCHFLAGS" | grep -o -e '-arch [^ ]*' | cut -d ' ' -f 2); do
+            echo "--- $arch"
+            otool -arch "$arch" -L shadron-gif.dylib
+            # Only system libraries may be linked dynamically
+            if otool -arch "$arch" -L shadron-gif.dylib | tail -n +2 | grep -v -e '/usr/lib/' -e '/System/Library/' -e 'shadron-gif.dylib'; then
+              echo "Unexpected dynamic library dependency"
+              exit 1
+            fi
+            exports=$(nm -arch "$arch" -gU shadron-gif.dylib | grep -c ' T _shadron_')
+            echo "Exported Shadron API functions: $exports"
+            test "$exports" -eq 24
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shadron-gif-macos
+          path: shadron-gif.dylib
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    # Pushing a tag such as v1.5 creates a draft release with the zipped binaries, to be reviewed and published manually
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ windows, macos ]
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: Package
+        shell: pwsh
+        run: ./.github/package-release.ps1 -Version "${{ github.ref_name }}" -ArtifactDir artifacts -OutputDir release
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zips = (Get-ChildItem release\*.zip).FullName
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # The job was re-run - replace the files of the existing release
+            gh release upload $tag $zips --repo "${{ github.repository }}" --clobber
+          } else {
+            gh release create $tag $zips --repo "${{ github.repository }}" --draft --verify-tag --title "Version $($tag.Substring(1))" --notes-file release\notes.md
+          }
+          exit $LASTEXITCODE

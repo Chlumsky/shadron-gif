@@ -9,8 +9,8 @@ public:
     QuantizeObject(const std::string &name, int sourceId, int exprCountId);
     QuantizeObject(const QuantizeObject &) = delete;
     virtual ~QuantizeObject();
-    QuantizeObject & operator=(const QuantizeObject &) = delete;
-    QuantizeObject * reconfigure(int sourceId, int exprCountId);
+    QuantizeObject &operator=(const QuantizeObject &) = delete;
+    QuantizeObject *reconfigure(int sourceId, int exprCountId);
     virtual bool prepare(int &width, int &height, bool hardReset, bool repeat) override;
     virtual bool getSize(int &width, int &height) const override;
     virtual bool acceptsFiles() const override;
@@ -18,7 +18,7 @@ public:
     virtual int offerSource(void *&pixelBuffer, int sourceId, int width, int height) override;
     virtual void setSourcePixels(int sourceId, const void *pixels, int width, int height) override;
     virtual bool pixelsReady() const override;
-    virtual const void * fetchPixels(float time, float deltaTime, bool realTime, int width, int height) override;
+    virtual const void *fetchPixels(float time, float deltaTime, bool realTime, int width, int height) override;
 
 private:
     int sourceId;
